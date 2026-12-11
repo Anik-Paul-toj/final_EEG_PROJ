@@ -289,7 +289,12 @@ export default function Page() {
   const [demo, setDemo] = useState<boolean | null>(null);
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState('');
+  const [caseIdInput, setCaseIdInput] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const normalizedCaseId = caseIdInput.trim().toUpperCase();
+  const duplicateCaseId = normalizedCaseId ? cases.find((c) => c.caseId === normalizedCaseId) : undefined;
+  const duplicateFileName = fileName ? cases.find((c) => c.fileName.toLowerCase() === fileName.toLowerCase()) : undefined;
 
   useEffect(() => {
     fetch('/api/status').then((r) => r.json()).then((s) => setDemo(s.demo)).catch(() => {});
@@ -321,7 +326,13 @@ export default function Page() {
       const res = await fetch('/api/analyze', { method: 'POST', body: new FormData(e.currentTarget) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
-      setCases((all) => [body, ...all]); setSelected(body.id); setTab('dashboard');
+      setCases((all) => [body, ...all.filter((c) => c.id !== body.id)]);
+      setSelected(body.id);
+      setCaseIdInput('');
+      setFileName('');
+      setPreview(null);
+      if (fileRef.current) fileRef.current.value = '';
+      setTab('dashboard');
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
@@ -388,7 +399,8 @@ export default function Page() {
                 <div className={`card${preview ? '' : ' upload-card-full'}`}>
                   <h2><Icon name="pulse" /> New recording</h2>
                   <p className="muted">19-channel, eyes-closed EEG</p>
-                  <label>Case ID<input name="caseId" placeholder="CASE-0042" required /></label>
+                  <label>Case ID<input name="caseId" placeholder="CASE-0042" value={caseIdInput} onChange={(e) => setCaseIdInput(e.target.value)} required /></label>
+                  {duplicateCaseId && <p className="error" role="alert">Case ID {duplicateCaseId.caseId} already exists.</p>}
                   <label
                     className={`drop${dragging ? ' dragging' : ''}`}
                     onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -425,7 +437,10 @@ export default function Page() {
                       <option value="refer">Refer</option><option value="re-record">Re-record</option>
                     </select>
                   </label>}
-                  {!preview && <button className="primary" disabled={busy}>{busy ? 'Analysing…' : '▶ Analyse'}</button>}
+                  {duplicateFileName && (
+                    <p className="error" role="alert">A file named “{duplicateFileName.fileName}” was already uploaded as {duplicateFileName.caseId}.</p>
+                  )}
+                  {!preview && <button className="primary" disabled={busy || Boolean(duplicateCaseId)}>{busy ? 'Analysing…' : '▶ Analyse'}</button>}
                   {busy && demo === false && <p className="muted" role="status">Cleaning the EEG can take a minute or more.</p>}
                   {error && <p className="error" role="alert">{error}</p>}
                 </div>
@@ -483,7 +498,10 @@ export default function Page() {
                         </svg>
                       </div>
                     )}
-                    <button className="primary" disabled={busy}>{busy ? 'Analysing…' : '▶ Analyse'}</button>
+                    {duplicateFileName && (
+                      <p className="error" role="alert">Warning: a file named “{duplicateFileName.fileName}” was already analysed under {duplicateFileName.caseId}.</p>
+                    )}
+                    <button className="primary" disabled={busy || Boolean(duplicateCaseId)}>{busy ? 'Analysing…' : '▶ Analyse'}</button>
                   </div>
                 )}
               </form>

@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { decide } from '../../../lib/decide.ts';
 import { isDemo, ModelError, runModel } from '../../../lib/model.ts';
 import { sendAlerts } from '../../../lib/alerts.ts';
-import { saveCase } from '../../../lib/store.ts';
+import { listCases, saveCase } from '../../../lib/store.ts';
 import type { Case } from '../../../lib/types.ts';
 
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
@@ -21,11 +21,21 @@ export async function POST(req: Request) {
   if (file.size > 200 * 1024 * 1024) return fail('File is larger than 200 MB', 413);
 
   try {
+    const fileHash = createHash('sha256').update(Buffer.from(await file.arrayBuffer())).digest('hex');
+    const existing = await listCases();
+    if (existing.some((c) => c.caseId === caseId)) {
+      return fail(`Case ID ${caseId} already exists. Choose a different Case ID.`, 409);
+    }
+    const dupFile = existing.find((c) => c.fileHash === fileHash);
+    if (dupFile) {
+      return fail(`Duplicate EEG file: this exact recording was already analysed as ${dupFile.caseId}.`, 409);
+    }
+
     const demo = isDemo();
     const out = await runModel(file, String(form!.get('scenario') ?? 'auto'));
     const d = decide(out.windowProbs);
     const result: Case = {
-      ...out, ...d, id: randomUUID(), caseId, fileName: file.name, createdAt: new Date().toISOString(), demo,
+      ...out, ...d, id: randomUUID(), caseId, fileName: file.name, fileHash, createdAt: new Date().toISOString(), demo,
       alerts: await sendAlerts(caseId, d.status, demo),
     };
     await saveCase(result);

@@ -17,7 +17,7 @@ export interface AlertResult { channel: 'email' | 'gchat' | 'whatsapp' | 'telegr
 export interface Ack { at: string; by?: string }
 
 export interface Case extends ModelOutput {
-  id: string; caseId: string; fileName: string; createdAt: string; demo: boolean;
+  id: string; caseId: string; fileName: string; fileHash?: string; createdAt: string; demo: boolean;
   acknowledgedAt?: string; acknowledgedBy?: string;
   status: Status; score: number; agreement: number; alerts: AlertResult[];
 }
