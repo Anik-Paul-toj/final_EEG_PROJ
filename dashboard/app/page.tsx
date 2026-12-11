@@ -1,5 +1,5 @@
 'use client';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { Case, Status } from '../lib/types.ts';
 import { BandPower, Drivers, Histogram, ScoreGauge, Timeline, WindowMix } from './charts.tsx';
 
@@ -134,20 +134,21 @@ function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
             <div className={`status ${c.status}`}>{LABEL[c.status]}</div>
             <div className="muted">{c.caseId}{c.demo && ' · DEMO'} · {c.fileName} · {new Date(c.createdAt).toLocaleString()}</div>
           </div>
-          <div className="stats">{stats.map(([k, v, help]) => <div key={k} title={help}><span className="muted">{k} ⓘ</span><b>{v}</b></div>)}</div>
-        </div>
-        <div className="review">
-          <span>{review(c)}</span>
-          {c.status !== 'LOW' && !c.acknowledgedAt && (
-            <form onSubmit={(e) => { e.preventDefault(); onAck(String(new FormData(e.currentTarget).get('name'))); }}>
-              <input name="name" placeholder="Your name" aria-label="Your name" maxLength={60} required />
-              <button>Acknowledge</button>
-            </form>
-          )}
-          <div className="chips">
-            {c.alerts.length ? c.alerts.map((a) => <span key={a.channel} className={`chip ${a.state}`} title={a.detail}>{a.channel}: {a.state}</span>)
-              : <span className="muted">No alert for a LOW result.</span>}
+          <div className="review">
+            <span>{review(c)}</span>
+            {c.status !== 'LOW' && !c.acknowledgedAt && (
+              <form onSubmit={(e) => { e.preventDefault(); onAck(String(new FormData(e.currentTarget).get('name'))); }}>
+                <input name="name" placeholder="Your name" aria-label="Your name" maxLength={60} required />
+                <button>Acknowledge</button>
+              </form>
+            )}
           </div>
+          <div className="stats">{stats.map(([k, v, help]) => (
+            <div key={k} className="stat-item" tabIndex={0}>
+              <span className="muted">{k} ⓘ</span><b>{v}</b>
+              <div className="stat-tip" role="tooltip">{help}</div>
+            </div>
+          ))}</div>
         </div>
       </div>
       <div className="overview">
@@ -173,6 +174,9 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [demo, setDemo] = useState<boolean | null>(null); // null until the server answers
+  const [dragging, setDragging] = useState(false);
+  const [fileName, setFileName] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetch('/api/status').then((r) => r.json()).then((s) => setDemo(s.demo)).catch(() => {});
@@ -212,13 +216,30 @@ export default function Page() {
 
   return (
     <main>
-      <header><h1>EEG Screening <span>Alzheimer’s decision support</span></h1><span className="muted">Research prototype. Not a medical diagnosis.</span></header>
+      <header><h1>Alzheimer’s EEG Screening <span>Uncertainty-Aware Decision Support</span></h1></header>
       <div className="stack sidebar">
         <form className="card" onSubmit={submit}>
           <h2>New recording</h2>
           <p className="muted">19-channel, eyes-closed EEG</p>
           <label>Case ID<input name="caseId" placeholder="CASE-0042" required /></label>
-          <label className="drop">EEG file<small>.set or .edf, up to 200 MB</small><input name="file" type="file" accept=".set,.edf" required /></label>
+          <label
+            className={`drop${dragging ? ' dragging' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault(); setDragging(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f && fileRef.current) {
+                const dt = new DataTransfer(); dt.items.add(f);
+                fileRef.current.files = dt.files;
+                setFileName(f.name);
+              }
+            }}
+          >
+            EEG file
+            <small>{fileName ? `Selected: ${fileName}` : 'Drag & drop .set or .edf here, or click to browse (up to 200 MB)'}</small>
+            <input ref={fileRef} name="file" type="file" accept=".set,.edf" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? '')} />
+          </label>
           {demo && <label>Demo scenario
             <select name="scenario" defaultValue="auto">
               <option value="auto">Auto</option><option value="low">Low</option><option value="review">Review</option>
