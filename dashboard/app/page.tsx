@@ -4,9 +4,19 @@ import type { Case, Status } from '../lib/types.ts';
 import { BandPower, Drivers, Histogram, ScoreGauge, Timeline, WindowMix } from './charts.tsx';
 
 const LABEL: Record<Status, string> = {
-  LOW: 'Low: control-like pattern', REVIEW: 'Needs review: model is unsure',
-  REFER: 'Refer to specialist', 'RE-RECORD': 'Re-record: too little clean signal',
+  LOW: 'Low · control-like pattern',
+  REVIEW: 'Needs review · uncertain pattern',
+  REFER: 'Refer to specialist · AD-like pattern',
+  'RE-RECORD': 'Re-record · insufficient clean signal',
 };
+
+const IMPRESSION: Record<Status, string> = {
+  LOW: 'Spectral and temporal features fall within the healthy-control range.',
+  REVIEW: 'Mixed or borderline segment scores; model uncertainty is elevated.',
+  REFER: 'Consistent AD-like slowing/complexity shifts across clean segments.',
+  'RE-RECORD': 'Fewer than 30 artifact-free 4 s segments remained after cleaning.',
+};
+
 const ELECTRODES: Record<string, [number, number]> = {
   Fp1:[80,28], Fp2:[120,28], F7:[42,60], F3:[70,64], Fz:[100,62], F4:[130,64], F8:[158,60],
   T3:[28,100], C3:[64,100], Cz:[100,100], C4:[136,100], T4:[172,100],
@@ -26,6 +36,21 @@ const where = (name: string) => {
   return `${region}, ${n === 'z' ? 'midline' : Number(n) % 2 ? 'left side' : 'right side'}`;
 };
 
+function Icon({ name }: { name: string }) {
+  const p = { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  switch (name) {
+    case 'brain': return <svg {...p} width={22} height={22}><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54Z"/></svg>;
+    case 'pulse': return <svg {...p}><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>;
+    case 'clock': return <svg {...p}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>;
+    case 'gauge': return <svg {...p}><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>;
+    case 'bars': return <svg {...p}><path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M12 16V8"/><path d="M17 16v-7"/></svg>;
+    case 'pie': return <svg {...p}><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10Z"/></svg>;
+    case 'layers': return <svg {...p}><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>;
+    case 'head': return <svg {...p}><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><circle cx="12" cy="15" r="1"/></svg>;
+    default: return <svg {...p}><circle cx="12" cy="12" r="9"/></svg>;
+  }
+}
+
 function ScalpMap({ c }: { c: Case }) {
   const [view, setView] = useState('drivers');
   const [hover, setHover] = useState<string | null>(null);
@@ -37,7 +62,7 @@ function ScalpMap({ c }: { c: Case }) {
   const marked = new Set(c.features.flatMap((f) => f.channels));
 
   const colour = (name: string) => {
-    if (band) return `hsl(217 75% ${92 - ((band[name] - min) / (max - min || 1)) * 55}%)`;
+    if (band) return `hsl(200 75% ${92 - ((band[name] - min) / (max - min || 1)) * 55}%)`;
     if (effects[name]) return effects[name] > 0 ? '#d9480f' : '#2b8a3e';
     return marked.has(name) ? '#d9480f' : '#fff';
   };
@@ -50,39 +75,39 @@ function ScalpMap({ c }: { c: Case }) {
         </select>
       )}
       <div className="scalp-wrap">
-      <svg className="scalp" viewBox="-4 -4 208 208" role="img" aria-label="Electrode map">
-        <circle cx="100" cy="100" r="92" fill="none" stroke="#9aa6b2" />
-        <path d="M90 9 L100 0 L110 9" fill="none" stroke="#9aa6b2" />
-        {Object.entries(ELECTRODES).map(([name, [x, y]]) => {
-          const fill = colour(name);
-          const dark = band ? (band[name] - min) / (max - min || 1) > 0.55 : fill !== '#fff';
-          const repaired = c.repairedChannels.includes(name);
+        <svg className="scalp" viewBox="-4 -4 208 208" role="img" aria-label="Electrode map">
+          <circle cx="100" cy="100" r="92" fill="none" stroke="#9aa6b2" />
+          <path d="M90 9 L100 0 L110 9" fill="none" stroke="#9aa6b2" />
+          {Object.entries(ELECTRODES).map(([name, [x, y]]) => {
+            const fill = colour(name);
+            const dark = band ? (band[name] - min) / (max - min || 1) > 0.55 : fill !== '#fff';
+            const repaired = c.repairedChannels.includes(name);
+            return (
+              <g key={name} tabIndex={0} aria-label={`${name}, ${where(name)}`} onMouseEnter={() => setHover(name)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(name)} onBlur={() => setHover(null)}>
+                <circle cx={x} cy={y} r="12" fill={fill} stroke={repaired ? '#16202a' : '#5b6875'} strokeWidth={repaired ? 2.5 : 1} strokeDasharray={repaired ? '3' : ''} />
+                <text x={x} y={y + 3} textAnchor="middle" fontSize="8.5" fill={dark ? '#fff' : '#16202a'}>{name}</text>
+              </g>
+            );
+          })}
+        </svg>
+        {hover && (() => {
+          const [x, y] = ELECTRODES[hover];
+          const own = c.drivers?.filter((d) => d.channel === hover) ?? [];
           return (
-            <g key={name} tabIndex={0} aria-label={`${name}, ${where(name)}`} onMouseEnter={() => setHover(name)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(name)} onBlur={() => setHover(null)}>
-              <circle cx={x} cy={y} r="12" fill={fill} stroke={repaired ? '#16202a' : '#5b6875'} strokeWidth={repaired ? 2.5 : 1} strokeDasharray={repaired ? '3' : ''} />
-              <text x={x} y={y + 3} textAnchor="middle" fontSize="8.5" fill={dark ? '#fff' : '#16202a'}>{name}</text>
-            </g>
+            <div className="tip" style={{ top: `${((y + 20) / 208) * 100}%`, left: x > 100 ? 'auto' : 0, right: x > 100 ? 0 : 'auto' }}>
+              <b>{hover}</b> · {where(hover)}
+              {c.bandsByChannel && Object.entries(c.bandsByChannel).map(([b, by]) => (
+                <div key={b} className={b === view ? 'on' : ''}>{FEATURE[b]} ({BAND_HZ[b]} Hz): {(by[hover] * 100).toFixed(1)}%</div>
+              ))}
+              {own.map((d) => <div key={d.feature}>{FEATURE[d.feature] ?? d.feature}: {Math.abs(d.z).toFixed(2)} SD {d.z > 0 ? 'above' : 'below'} average, pushed {Math.abs(d.effect).toFixed(2)} towards {d.effect > 0 ? 'AD' : 'healthy'}</div>)}
+              {!own.length && c.drivers && <div>Not among the top score drivers.</div>}
+              {!c.bandsByChannel && <div>No measurements saved for this case.</div>}
+              {c.repairedChannels.includes(hover) && <div>Noisy channel: rebuilt from its neighbours.</div>}
+            </div>
           );
-        })}
-      </svg>
-      {hover && (() => {
-        const [x, y] = ELECTRODES[hover];
-        const own = c.drivers?.filter((d) => d.channel === hover) ?? [];
-        return (
-          <div className="tip" style={{ top: `${((y + 20) / 208) * 100}%`, left: x > 100 ? 'auto' : 0, right: x > 100 ? 0 : 'auto' }}>
-            <b>{hover}</b> · {where(hover)}
-            {c.bandsByChannel && Object.entries(c.bandsByChannel).map(([b, by]) => (
-              <div key={b} className={b === view ? 'on' : ''}>{FEATURE[b]} ({BAND_HZ[b]} Hz): {(by[hover] * 100).toFixed(1)}%</div>
-            ))}
-            {own.map((d) => <div key={d.feature}>{FEATURE[d.feature] ?? d.feature}: {Math.abs(d.z).toFixed(2)} SD {d.z > 0 ? 'above' : 'below'} average, pushed {Math.abs(d.effect).toFixed(2)} towards {d.effect > 0 ? 'AD' : 'healthy'}</div>)}
-            {!own.length && c.drivers && <div>Not among the top score drivers.</div>}
-            {!c.bandsByChannel && <div>No measurements saved for this case.</div>}
-            {c.repairedChannels.includes(hover) && <div>Noisy channel: rebuilt from its neighbours.</div>}
-          </div>
-        );
-      })()}
+        })()}
       </div>
-      <p className="muted">{band ? 'Darker = more power at that electrode.' : 'Orange: pushed towards AD. Green: pushed towards healthy.'} Dashed ring: repaired. Hover an electrode for details.<br />Letters: F frontal, C central, P parietal, O occipital, T temporal. Odd numbers left, even right, z middle.</p>
+      <p className="muted">{band ? 'Darker = more power at that electrode.' : 'Orange: pushed towards AD. Green: pushed towards healthy.'} Dashed ring: repaired. Hover an electrode for details.</p>
     </>
   );
 }
@@ -94,7 +119,7 @@ function ModelDetails({ c }: { c: Case }) {
   return (
     <>
       <div className="card">
-        <h2>What moved the score</h2>
+        <h2><Icon name="layers" /> What moved the score</h2>
         {c.drivers?.length ? (
           <>
             <Drivers rows={c.drivers.map((d) => ({ label: `${FEATURE[d.feature] ?? d.feature} · ${d.channel}`, effect: d.effect, z: d.z }))} />
@@ -104,7 +129,7 @@ function ModelDetails({ c }: { c: Case }) {
           : <p className="muted">Not available for this case. Upload it again with the updated model service.</p>}
       </div>
       <div className="card">
-        <h2>Brain wave power</h2>
+        <h2><Icon name="pulse" /> Brain wave power</h2>
         {bands ? (
           <>
             <BandPower rows={bands} />
@@ -116,49 +141,59 @@ function ModelDetails({ c }: { c: Case }) {
   );
 }
 
-const review = (c: Case) => (c.status === 'LOW' ? 'Not required' : c.acknowledgedAt ? `Acknowledged by ${c.acknowledgedBy ?? 'unknown'} on ${new Date(c.acknowledgedAt).toLocaleString()}` : 'Waiting for review');
+const review = (c: Case) => (c.status === 'LOW' ? 'Not required' : c.acknowledgedAt ? `Acknowledged by ${c.acknowledgedBy ?? 'unknown'}` : 'Waiting for review');
 
 function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
   const unusable = c.status === 'RE-RECORD';
   const stats = [
-    ['AD score', unusable ? '—' : c.score.toFixed(2), 'Average score of all clean windows. 0 = like healthy controls, 1 = like the Alzheimer’s group.'],
-    ['Agreement', unusable ? '—' : `${Math.round(c.agreement * 100)}%`, 'Share of windows on the same side of 0.5 as the average.'],
-    ['Clean windows', `${c.windowProbs.length}/${c.totalWindows}`, '4-second pieces kept after removing noisy ones.'],
-    ['Repaired', String(c.repairedChannels.length), c.repairedChannels.length ? `Rebuilt channels: ${c.repairedChannels.join(', ')}` : 'No channel needed rebuilding.'],
+    ['AD score', unusable ? '—' : c.score.toFixed(2), 'Mean probability across clean 4 s segments (0 = control-like, 1 = AD-like).'],
+    ['Agreement', unusable ? '—' : `${Math.round(c.agreement * 100)}%`, 'Share of clean segments agreeing with the overall side of 0.50 (higher = lower uncertainty).'],
+    ['Clean windows', `${c.windowProbs.length}/${c.totalWindows}`, '4-second epochs retained after artifact rejection (>150 µV dropped).'],
+    ['Repaired', String(c.repairedChannels.length), c.repairedChannels.length ? `Interpolated channels: ${c.repairedChannels.join(', ')}` : 'All 19 channels passed quality check.'],
   ];
+  const badgeIcon = c.status === 'LOW' ? '✓' : c.status === 'REFER' ? '!' : c.status === 'REVIEW' ? '?' : '↺';
   return (
     <>
-      <div className="card summary">
-        <div className="top">
-          <div>
-            <div className={`status ${c.status}`}>{LABEL[c.status]}</div>
-            <div className="muted">{c.caseId}{c.demo && ' · DEMO'} · {c.fileName} · {new Date(c.createdAt).toLocaleString()}</div>
+      <div className="summary-row">
+        <div className={`banner ${c.status}`}>
+          <div className="banner-left">
+            <div className="status-badge">{badgeIcon}</div>
+            <div>
+              <div className="status-title">{LABEL[c.status]}</div>
+              <div className="impression">{IMPRESSION[c.status]}</div>
+              <div className="muted">{c.caseId}{c.demo && ' · DEMO'} · {c.fileName} · {new Date(c.createdAt).toLocaleString()}</div>
+            </div>
           </div>
-          <div className="review">
-            <span>{review(c)}</span>
-            {c.status !== 'LOW' && !c.acknowledgedAt && (
+          <div className="review-box">
+            {c.status === 'LOW' || c.acknowledgedAt ? (
+              <span className="review-pill">{review(c)}</span>
+            ) : (
               <form onSubmit={(e) => { e.preventDefault(); onAck(String(new FormData(e.currentTarget).get('name'))); }}>
-                <input name="name" placeholder="Your name" aria-label="Your name" maxLength={60} required />
+                <input name="name" placeholder="Clinician name" aria-label="Your name" maxLength={60} required />
                 <button>Acknowledge</button>
               </form>
             )}
           </div>
-          <div className="stats">{stats.map(([k, v, help]) => (
-            <div key={k} className="stat-item" tabIndex={0}>
-              <span className="muted">{k} ⓘ</span><b>{v}</b>
-              <div className="stat-tip" role="tooltip">{help}</div>
-            </div>
-          ))}</div>
         </div>
+        {stats.map(([k, v, help]) => (
+          <div key={k} className="kpi" tabIndex={0}>
+            <div className="kpi-label">{k} ⓘ</div>
+            <div className="kpi-val">{v}</div>
+            <div className="stat-tip" role="tooltip">{help}</div>
+          </div>
+        ))}
       </div>
+
       <div className="overview">
-        {!unusable && <div className="card"><h2>Score</h2><ScoreGauge score={c.score} /></div>}
-        {!unusable && <div className="card"><h2>Spread of window scores</h2><Histogram probs={c.windowProbs} /></div>}
-        <div className="card"><h2>Windows by score</h2><WindowMix probs={c.windowProbs} /></div>
+        {!unusable && <div className="card"><h2><Icon name="gauge" /> Score</h2><ScoreGauge score={c.score} /></div>}
+        {!unusable && <div className="card"><h2><Icon name="bars" /> Spread of window scores</h2><Histogram probs={c.windowProbs} /></div>}
+        <div className="card"><h2><Icon name="pie" /> Windows by score</h2><WindowMix probs={c.windowProbs} /></div>
       </div>
-      <div className="card"><h2>Score over time</h2><Timeline probs={c.windowProbs} /></div>
+
+      <div className="card"><h2><Icon name="pulse" /> Score over time</h2><Timeline probs={c.windowProbs} /></div>
+
       <div className="details">
-        <div className="card"><h2>Electrode map</h2><ScalpMap key={c.id} c={c} /></div>
+        <div className="card"><h2><Icon name="head" /> Electrode map</h2><ScalpMap key={c.id} c={c} /></div>
         <ModelDetails c={c} />
       </div>
     </>
@@ -167,13 +202,91 @@ function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
 
 const LOAD_ERROR = 'Could not load cases';
 
+const STANDARD_19 = ['Fp1','Fp2','F3','F4','C3','C4','P3','P4','O1','O2','F7','F8','T3','T4','T5','T6','Fz','Cz','Pz'];
+const ALIAS_MAP: Record<string, string> = { T7: 'T3', T8: 'T4', P7: 'T5', P8: 'T6' };
+
+interface FilePreview {
+  name: string;
+  sizeMB: string;
+  ext: string;
+  modified: string;
+  durationSec?: number;
+  channels?: string[];
+  missingChannels?: string[];
+  sfreq?: number;
+  traces?: { label: string; points: number[] }[];
+}
+
+async function inspectEegFile(file: File): Promise<FilePreview> {
+  const ext = file.name.split('.').pop()?.toUpperCase() ?? 'EEG';
+  const base: FilePreview = {
+    name: file.name,
+    sizeMB: (file.size / (1024 * 1024)).toFixed(2),
+    ext,
+    modified: new Date(file.lastModified).toLocaleString(),
+  };
+  if (ext === 'EDF' && file.size >= 256) {
+    try {
+      const hdr = await file.slice(0, 256).text();
+      const hdrBytes = parseInt(hdr.slice(184, 192).trim(), 10) || (256 + 512 * 256);
+      const numRecords = parseInt(hdr.slice(236, 244).trim(), 10);
+      const recordDur = parseFloat(hdr.slice(244, 252).trim());
+      const ns = parseInt(hdr.slice(252, 256).trim(), 10);
+      if (Number.isFinite(ns) && ns > 0 && ns <= 512 && file.size >= 256 + ns * 256) {
+        const sigHdr = await file.slice(256, 256 + ns * 256).text();
+        const channels = Array.from({ length: ns }, (_, i) => sigHdr.slice(i * 16, (i + 1) * 16).trim()).filter(Boolean);
+        const norm = new Set(channels.map((c) => {
+          const k = c.toLowerCase().replace(/^eeg\s+/, '').split('-')[0].trim().toUpperCase();
+          return ALIAS_MAP[k] ?? STANDARD_19.find((s) => s.toUpperCase() === k) ?? k;
+        }));
+        const missingChannels = STANDARD_19.filter((c) => !norm.has(c));
+        const nSamplesOffset = ns * (16 + 80 + 8 + 8 + 8 + 8 + 8 + 80);
+        const samplesPerRec = Array.from({ length: ns }, (_, i) =>
+          parseInt(sigHdr.slice(nSamplesOffset + i * 8, nSamplesOffset + (i + 1) * 8).trim(), 10)
+        );
+        const s0 = samplesPerRec[0];
+        const sfreq = Number.isFinite(s0) && Number.isFinite(recordDur) && recordDur > 0 ? Math.round(s0 / recordDur) : undefined;
+        const durationSec = Number.isFinite(numRecords) && Number.isFinite(recordDur) ? Math.round(numRecords * recordDur) : undefined;
+
+        // Read first data record for a quick waveform preview of up to 6 channels
+        let traces: { label: string; points: number[] }[] | undefined;
+        const recBytes = samplesPerRec.reduce((a, b) => a + (Number.isFinite(b) ? b * 2 : 0), 0);
+        if (recBytes > 0 && file.size >= hdrBytes + recBytes) {
+          const buf = await file.slice(hdrBytes, hdrBytes + recBytes).arrayBuffer();
+          const view = new DataView(buf);
+          let byteOff = 0;
+          traces = [];
+          for (let i = 0; i < ns; i++) {
+            const n = samplesPerRec[i] || 0;
+            if (i < 6 && n > 1) {
+              const step = Math.max(1, Math.floor(n / 120));
+              const rawPts: number[] = [];
+              for (let j = 0; j < n; j += step) rawPts.push(view.getInt16(byteOff + j * 2, true));
+              const min = Math.min(...rawPts), max = Math.max(...rawPts);
+              const span = max - min || 1;
+              traces.push({ label: channels[i], points: rawPts.map((v) => ((v - min) / span) * 2 - 1) });
+            }
+            byteOff += n * 2;
+          }
+        }
+        return { ...base, channels, missingChannels, sfreq, durationSec, traces };
+      }
+    } catch { /* fall back to basic file metadata */ }
+  }
+  return base;
+}
+
 export default function Page() {
   const [cases, setCases] = useState<Case[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const current = cases.find((c) => c.id === selected) ?? cases[0] ?? null;
+  const [statusFilter, setStatusFilter] = useState<'ALL' | Status>('ALL');
+  const [tab, setTab] = useState<'dashboard' | 'upload' | 'cases' | 'models'>('dashboard');
+  const [preview, setPreview] = useState<FilePreview | null>(null);
+  const filteredCases = statusFilter === 'ALL' ? cases : cases.filter((c) => c.status === statusFilter);
+  const current = filteredCases.find((c) => c.id === selected) ?? filteredCases[0] ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [demo, setDemo] = useState<boolean | null>(null); // null until the server answers
+  const [demo, setDemo] = useState<boolean | null>(null);
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -182,7 +295,6 @@ export default function Page() {
     fetch('/api/status').then((r) => r.json()).then((s) => setDemo(s.demo)).catch(() => {});
   }, []);
 
-  // reload every 5 s so acknowledgements made in Telegram appear
   useEffect(() => {
     const load = () => fetch('/api/cases').then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((all: Case[]) => { setCases(all); setError((e) => (e === LOAD_ERROR ? '' : e)); })
@@ -209,58 +321,202 @@ export default function Page() {
       const res = await fetch('/api/analyze', { method: 'POST', body: new FormData(e.currentTarget) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
-      setCases((all) => [body, ...all]); setSelected(body.id);
+      setCases((all) => [body, ...all]); setSelected(body.id); setTab('dashboard');
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
 
   return (
-    <main>
-      <header><h1>Alzheimer’s EEG Screening <span>Uncertainty-Aware Decision Support</span></h1></header>
-      <div className="stack sidebar">
-        <form className="card" onSubmit={submit}>
-          <h2>New recording</h2>
-          <p className="muted">19-channel, eyes-closed EEG</p>
-          <label>Case ID<input name="caseId" placeholder="CASE-0042" required /></label>
-          <label
-            className={`drop${dragging ? ' dragging' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault(); setDragging(false);
-              const f = e.dataTransfer.files?.[0];
-              if (f && fileRef.current) {
-                const dt = new DataTransfer(); dt.items.add(f);
-                fileRef.current.files = dt.files;
-                setFileName(f.name);
-              }
-            }}
-          >
-            EEG file
-            <small>{fileName ? `Selected: ${fileName}` : 'Drag & drop .set or .edf here, or click to browse (up to 200 MB)'}</small>
-            <input ref={fileRef} name="file" type="file" accept=".set,.edf" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? '')} />
-          </label>
-          {demo && <label>Demo scenario
-            <select name="scenario" defaultValue="auto">
-              <option value="auto">Auto</option><option value="low">Low</option><option value="review">Review</option>
-              <option value="refer">Refer</option><option value="re-record">Re-record</option>
-            </select>
-          </label>}
-          <button disabled={busy}>{busy ? 'Analysing…' : 'Analyse'}</button>
-          {busy && demo === false && <p className="muted" role="status">Cleaning the EEG can take a minute or more.</p>}
-          {error && <p className="error" role="alert">{error}</p>}
-        </form>
-        <div className="card history">
-          <h2>Recent cases</h2>
-          {cases.length ? cases.map((c) => <button key={c.id} onClick={() => setSelected(c.id)} className={c.id === current?.id ? 'selected' : ''} aria-current={c.id === current?.id}>
-              <i className={`dot ${c.status}`} />
-              <span><b>{c.caseId}</b><small>{new Date(c.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span>
-              <span className="tag">{c.status}<small>{c.acknowledgedAt ? 'Reviewed' : c.status === 'LOW' ? '' : 'Pending'}</small></span>
-            </button>)
-            : <p className="muted">Nothing yet.</p>}
+    <div className="shell">
+      <aside className="rail">
+        <div className="brand">
+          <Icon name="brain" />
+          <div>
+            <div className="brand-title">Alzheimer’s EEG Screening</div>
+            <div className="brand-sub">Uncertainty-Aware Decision Support</div>
+          </div>
+        </div>
+        <nav className="nav">
+          <button className={tab === 'dashboard' ? 'active' : ''} onClick={() => setTab('dashboard')}><Icon name="gauge" /> Dashboard</button>
+          <button className={tab === 'upload' ? 'active' : ''} onClick={() => setTab('upload')}><Icon name="pulse" /> New Recording</button>
+          <button className={tab === 'cases' ? 'active' : ''} onClick={() => setTab('cases')}><Icon name="clock" /> Cases ({cases.length})</button>
+          <button className={tab === 'models' ? 'active' : ''} onClick={() => setTab('models')}><Icon name="layers" /> Models</button>
+        </nav>
+        <div className="rail-foot">v1.0.0 · {demo === false ? 'Live ML' : 'Demo'}</div>
+      </aside>
+
+      <div className="workspace">
+        <header className="topbar">
+          <div>
+            <h1>Alzheimer’s EEG Screening</h1>
+            <div className="topbar-sub">Uncertainty-Aware Decision Support</div>
+          </div>
+          <div className="topbar-actions">
+            <div className="topbar-filter">
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | Status)}
+              >
+                <option value="ALL">All statuses ({cases.length})</option>
+                <option value="LOW">LOW</option>
+                <option value="REVIEW">REVIEW</option>
+                <option value="REFER">REFER</option>
+                <option value="RE-RECORD">RE-RECORD</option>
+              </select>
+              <select
+                aria-label="Select case"
+                value={current?.id ?? ''}
+                onChange={(e) => { setSelected(e.target.value); setTab('dashboard'); }}
+                disabled={!filteredCases.length}
+              >
+                {filteredCases.length ? filteredCases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.caseId} · {c.status} · {new Date(c.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </option>
+                )) : <option value="">No matching cases</option>}
+              </select>
+            </div>
+            <button className="icon-btn" title="Model API Docs" onClick={() => window.open('http://127.0.0.1:8000/docs', '_blank')}>?</button>
+          </div>
+        </header>
+
+        <div className="content">
+          <div className="stack">
+            {tab === 'upload' ? (
+              <form className={preview ? 'upload-split' : ''} onSubmit={submit}>
+                <div className={`card${preview ? '' : ' upload-card-full'}`}>
+                  <h2><Icon name="pulse" /> New recording</h2>
+                  <p className="muted">19-channel, eyes-closed EEG</p>
+                  <label>Case ID<input name="caseId" placeholder="CASE-0042" required /></label>
+                  <label
+                    className={`drop${dragging ? ' dragging' : ''}`}
+                    onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={async (e) => {
+                      e.preventDefault(); setDragging(false);
+                      const f = e.dataTransfer.files?.[0];
+                      if (f && fileRef.current) {
+                        const dt = new DataTransfer(); dt.items.add(f);
+                        fileRef.current.files = dt.files;
+                        setFileName(f.name);
+                        setPreview(await inspectEegFile(f));
+                      }
+                    }}
+                  >
+                    EEG file
+                    <small>{fileName ? `Selected: ${fileName}` : 'Drag & drop .set or .edf here, or click to browse (up to 200 MB)'}</small>
+                    <input
+                      ref={fileRef}
+                      name="file"
+                      type="file"
+                      accept=".set,.edf"
+                      required
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        setFileName(f?.name ?? '');
+                        setPreview(f ? await inspectEegFile(f) : null);
+                      }}
+                    />
+                  </label>
+                  {demo && <label>Demo scenario
+                    <select name="scenario" defaultValue="auto">
+                      <option value="auto">Auto</option><option value="low">Low</option><option value="review">Review</option>
+                      <option value="refer">Refer</option><option value="re-record">Re-record</option>
+                    </select>
+                  </label>}
+                  {!preview && <button className="primary" disabled={busy}>{busy ? 'Analysing…' : '▶ Analyse'}</button>}
+                  {busy && demo === false && <p className="muted" role="status">Cleaning the EEG can take a minute or more.</p>}
+                  {error && <p className="error" role="alert">{error}</p>}
+                </div>
+
+                {preview && (
+                  <div className="card">
+                    <h2><Icon name="layers" /> Uploaded File Preview</h2>
+                    <p className="muted">Verify the EEG recording metadata before running analysis.</p>
+                    <div className="preview-grid">
+                      <div className="preview-stat"><span>File Name</span><b>{preview.name}</b></div>
+                      <div className="preview-stat"><span>Format</span><b>{preview.ext}</b></div>
+                      <div className="preview-stat"><span>File Size</span><b>{preview.sizeMB} MB</b></div>
+                      {preview.durationSec !== undefined && <div className="preview-stat"><span>Duration</span><b>{preview.durationSec} s</b></div>}
+                      {preview.sfreq !== undefined && <div className="preview-stat"><span>Sampling Rate</span><b>{preview.sfreq} Hz</b></div>}
+                      {preview.channels && <div className="preview-stat"><span>Channels</span><b>{preview.channels.length}</b></div>}
+                    </div>
+                    {preview.channels && (
+                      <>
+                        <div className="preflight">
+                          <span className={`pf-pill${preview.missingChannels?.length ? ' warn' : ''}`}>
+                            {preview.missingChannels?.length ? `Missing ${preview.missingChannels.length} standard channel(s)` : '✓ All 19 standard 10–20 channels present'}
+                          </span>
+                          {preview.sfreq !== undefined && (
+                            <span className={`pf-pill${preview.sfreq < 100 ? ' warn' : ''}`}>
+                              {preview.sfreq >= 100 ? `✓ Sampling rate OK (${preview.sfreq} Hz)` : `Low sampling rate (${preview.sfreq} Hz < 100 Hz)`}
+                            </span>
+                          )}
+                          {preview.durationSec !== undefined && (
+                            <span className={`pf-pill${preview.durationSec < 60 ? ' warn' : ''}`}>
+                              {preview.durationSec >= 60 ? `✓ Duration OK (${preview.durationSec} s)` : `Too short (${preview.durationSec} s < 60 s)`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="muted">Detected channels ({preview.channels.length}):</div>
+                        <div className="ch-list">
+                          {preview.channels.map((ch) => <span key={ch} className="ch-chip ok">{ch}</span>)}
+                          {preview.missingChannels?.map((ch) => <span key={ch} className="ch-chip miss">Missing: {ch}</span>)}
+                        </div>
+                      </>
+                    )}
+                    {preview.traces && preview.traces.length > 0 && (
+                      <div className="trace-box">
+                        <div className="muted" style={{ marginBottom: 4 }}>Raw Signal Preview (first record, {preview.traces.length} channels)</div>
+                        <svg className="trace-svg" viewBox={`0 0 600 ${preview.traces.length * 28}`} preserveAspectRatio="none" role="img" aria-label="EEG signal preview">
+                          {preview.traces.map((tr, idx) => {
+                            const mid = idx * 28 + 14;
+                            const d = tr.points.map((v, i) => `${i === 0 ? 'M' : 'L'} ${(44 + (i / (tr.points.length - 1)) * 550).toFixed(1)} ${(mid - v * 10).toFixed(1)}`).join(' ');
+                            return (
+                              <g key={tr.label}>
+                                <text x="4" y={mid + 3} fontSize="10" fill="#607080" fontWeight="600">{tr.label}</text>
+                                <path d={d} fill="none" stroke="#0f6b7d" strokeWidth="1.25" />
+                              </g>
+                            );
+                          })}
+                        </svg>
+                      </div>
+                    )}
+                    <button className="primary" disabled={busy}>{busy ? 'Analysing…' : '▶ Analyse'}</button>
+                  </div>
+                )}
+              </form>
+            ) : tab === 'cases' ? (
+              <div className="card">
+                <h2><Icon name="clock" /> All Screened Cases ({cases.length})</h2>
+                <div className="history-list">
+                  {cases.length ? cases.map((c) => (
+                    <button key={c.id} onClick={() => { setSelected(c.id); setTab('dashboard'); }} className={c.id === current?.id ? 'selected' : ''}>
+                      <i className={`dot ${c.status}`} />
+                      <span><b>{c.caseId}</b><small>{c.fileName} · {new Date(c.createdAt).toLocaleString()}</small></span>
+                      <span className="tag">
+                        {c.status === 'LOW' ? <span className="pill-low">LOW</span> : <>{c.status}<small>{c.acknowledgedAt ? 'Reviewed' : 'Pending'}</small></>}
+                      </span>
+                    </button>
+                  )) : <p className="muted">Nothing yet.</p>}
+                </div>
+              </div>
+            ) : tab === 'models' ? (
+              <div className="card">
+                <h2><Icon name="layers" /> Active Screening Pipeline</h2>
+                <p><b>Preprocessing:</b> 0.5–45 Hz bandpass, 250 Hz resample, bad-channel interpolation, average reference, Infomax ICA + ICLabel artifact removal, 4 s epochs (50% overlap, &lt;150 µV).</p>
+                <p><b>Features:</b> 171 spectral &amp; temporal biomarkers across 19 standard 10–20 channels (Welch band powers, log theta/alpha, spectral entropy, Hjorth mobility &amp; complexity).</p>
+                <p><b>Serving Model:</b> Logistic Regression baseline (`85.6%` 10-fold CV accuracy, `0.911` AUC). Fuzzy Deep Learning (`FuzzyHead`) evaluated in Colab (`81.0%` accuracy, `0.080` ECE).</p>
+              </div>
+            ) : current ? (
+              <Report c={current} onAck={(name) => acknowledge(current.id, name)} />
+            ) : (
+              <div className="card muted">Upload a recording to see its report.</div>
+            )}
+          </div>
         </div>
       </div>
-      <div className="stack">{current ? <Report c={current} onAck={(name) => acknowledge(current.id, name)} /> : <div className="card muted">Upload a recording to see its report.</div>}</div>
-    </main>
+    </div>
   );
 }
