@@ -23,6 +23,7 @@ function Chart({ option, height, label }: { option: EChartsOption; height: numbe
     if (key === last.current) return;
     last.current = key;
     chart.current?.setOption(option, true);
+    requestAnimationFrame(() => chart.current?.resize());
   });
 
   return <div ref={el} style={{ height, width: '100%' }} role="img" aria-label={label} />;
@@ -37,10 +38,10 @@ export function Timeline({ probs }: { probs: number[] }) {
   const zone = (from: number, to: number, color: string, name: string) =>
     [{ yAxis: from, name, itemStyle: { color } }, { yAxis: to }];
   return (
-    <Chart height={210} label="Score for each part of the recording" option={{
-      grid: { left: 34, right: 12, top: 28, bottom: 24 },
-      legend: { top: 0, left: 40, textStyle: axisText },
-      toolbox: { right: 8, top: -4, feature: { dataZoom: { yAxisIndex: 'none', title: { zoom: 'Zoom', back: 'Undo zoom' } }, magicType: { type: ['line', 'bar'], title: { line: 'Line', bar: 'Bar' } }, restore: { title: 'Reset' }, saveAsImage: { title: 'Save image', name: 'eeg-score' } } },
+    <Chart height={220} label="Score for each part of the recording" option={{
+      grid: { left: 36, right: 14, top: 38, bottom: 24 },
+      legend: { top: 2, left: 0, textStyle: axisText },
+      toolbox: { right: 10, top: 0, itemSize: 13, feature: { dataZoom: { yAxisIndex: 'none', title: { zoom: 'Zoom', back: 'Undo zoom' } }, magicType: { type: ['line', 'bar'], title: { line: 'Line', bar: 'Bar' } }, restore: { title: 'Reset' }, saveAsImage: { title: 'Save image', name: 'eeg-score' } } },
       tooltip: { ...tooltip, trigger: 'axis', formatter: (ps) => {
         const i = (ps as { dataIndex: number }[])[0].dataIndex;
         return `Part ${i + 1} of ${probs.length} (4 seconds)<br/>Score: <b>${probs[i].toFixed(2)}</b> (${zoneOf(probs[i])})<br/>Trend: <b>${trend[i].toFixed(2)}</b> (average of nearby parts)<br/>0 = healthy-like, 1 = Alzheimer-like`;

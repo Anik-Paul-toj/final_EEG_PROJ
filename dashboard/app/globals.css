@@ -228,9 +228,33 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 @media (max-width: 860px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .details { grid-template-columns: minmax(0, 1fr); }
-  .rail { position: static; height: auto; }
-  .content { grid-template-columns: minmax(0, 1fr); }
+  .rail {
+    position: static; height: auto;
+    flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 14px;
+  }
+  .brand { padding: 0; border-bottom: 0; margin-bottom: 0; align-items: center; }
+  .brand-sub, .rail-foot { display: none; }
+  .nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  .nav button { width: auto; padding: 7px 10px; font-size: 12.5px; }
+  .nav button:hover { padding-left: 10px; }
+  .topbar { flex-direction: column; align-items: stretch; padding: 12px 14px; }
+  .topbar-actions { width: 100%; justify-content: space-between; }
+  .topbar-filter { flex: 1; flex-wrap: wrap; }
+  .topbar-filter select { flex: 1 1 140px; min-width: 0; }
+  .content { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .sidebar { position: static; }
+  .upload-card-full, .upload-split { min-height: auto; }
+}
+@media (max-width: 540px) {
+  .content { padding: 10px 10px 16px; gap: 10px; }
+  .card { padding: 12px 13px; }
+  .overview, .details { grid-template-columns: minmax(0, 1fr); }
+  .banner { padding: 12px; }
+  .review-box, .review-box form { width: 100%; }
+  .review-box input { flex: 1; min-width: 0; }
+  .preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tip { max-width: calc(100vw - 40px); min-width: 180px; }
 }
 
 /* Design pass: calmer, report-like look; motion and gestures */
@@ -271,9 +295,6 @@ button:active:not(:disabled) { scale: .97; }
   .summary-row > :nth-child(2) { animation-delay: .05s; } .summary-row > :nth-child(3) { animation-delay: .1s; }
   .summary-row > :nth-child(4) { animation-delay: .15s; } .summary-row > :nth-child(5) { animation-delay: .2s; }
   .stack > .card, .overview > .card, .details > .card { animation: rise .5s cubic-bezier(.2, .7, .2, 1) backwards; }
-  @supports (animation-timeline: view()) {
-    .stack > .card, .details > .card { animation: rise linear backwards; animation-timeline: view(); animation-range: entry 0% entry 40%; }
-  }
 }
 @media (prefers-reduced-motion: reduce) { html, .history-list { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
 
@@ -298,3 +319,7 @@ button:active:not(:disabled) { scale: .97; }
 /* longer labels: let them wrap instead of spilling over on narrower windows */
 .summary-row > .kpi { flex-wrap: wrap; row-gap: 0; min-width: 0; }
 .summary-row .kpi-label { white-space: normal; text-align: center; }
+
+/* Align 3-column overview and details cards evenly */
+.overview, .details { align-items: stretch; }
+.overview > .card, .details > .card { display: flex; flex-direction: column; height: 100%; }
