@@ -1,5 +1,3 @@
-# Paste into a Colab cell AFTER step 8, then download /content/model.joblib into ml_service/.
-import joblib, sklearn
-final = models['LogReg']().fit(X, y)  # best AUC and Brier score in step 8
-joblib.dump({'model': final, 'names': names}, '/content/model.joblib')
-print('scikit-learn', sklearn.__version__, '- install this same version locally')
+# The model is made by STEP 20 of the Colab notebook (fuzzy model on power + connectivity).
+# Run it there after STEPS 16-19, then save /content/model_fuzzy.joblib as ml_service/model.joblib.
+# STEP 18 makes the non-fuzzy alternative; the service accepts either.

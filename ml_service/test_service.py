@@ -32,11 +32,25 @@ def test_no_model_gives_503(tmp_path, monkeypatch):
 
 def test_full_path_with_placeholder_model(tmp_path, monkeypatch):
     # DummyClassifier is only a test stand-in, never saved into the project
-    dummy = DummyClassifier(strategy='prior').fit(np.zeros((4, len(pipeline.NAMES))), [0, 1, 1, 1])
-    joblib.dump({'model': dummy, 'names': pipeline.NAMES}, tmp_path / 'm.joblib')
+    dummy = DummyClassifier(strategy='prior').fit(np.zeros((4, len(pipeline.MODEL_NAMES))), [0, 1, 1, 1])
+    joblib.dump({'model': dummy, 'names': pipeline.MODEL_NAMES}, tmp_path / 'm.joblib')
     use_model(monkeypatch, tmp_path / 'm.joblib')
     body = post(edf(tmp_path / 'a.edf', pipeline.CH)).json()
-    assert body['totalWindows'] == 44
+    assert body['totalWindows'] == 44 and body['model']
     assert body['windowProbs'] and set(body['windowProbs']) == {0.75}
     missing = post(edf(tmp_path / 'b.edf', pipeline.CH[:-1]))
     assert missing.status_code == 422 and 'Pz' in missing.json()['detail']
+
+
+def test_fuzzy_model_is_served(tmp_path, monkeypatch):
+    # random weights: checks the plumbing only
+    n, rng = len(pipeline.MODEL_NAMES), np.random.default_rng(0)
+    arrays = dict(kind='fuzzy_ts', names=pipeline.MODEL_NAMES, order=rng.permutation(n)[:20],
+                  mean=np.zeros(20), scale=np.ones(20), w=rng.standard_normal((3, 20)) / 10, b=np.zeros(3),
+                  centres=rng.standard_normal((3, 8)), widths=np.ones((3, 8)))
+    joblib.dump(arrays, tmp_path / 'f.joblib')
+    use_model(monkeypatch, tmp_path / 'f.joblib')
+    body = post(edf(tmp_path / 'a.edf', pipeline.CH)).json()
+    assert all(0 <= p <= 1 for p in body['windowProbs'])
+    assert len(body['rules']) == 3 and abs(sum(r['firing'] for r in body['rules']) - 1) < 1e-5
+    assert len(body['drivers']) == 8

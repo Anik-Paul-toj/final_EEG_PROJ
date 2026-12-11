@@ -90,18 +90,6 @@ export function BandPower({ rows }: { rows: { label: string; value: number }[] }
 }
 
 /** positive effect pushes towards AD, negative towards healthy */
-export function Drivers({ rows }: { rows: { label: string; effect: number; z: number }[] }) {
-  const ordered = [...rows].reverse(); // largest at the top
-  return (
-    <Chart height={240} label="Measurements that moved the score" option={{
-      grid: { left: 8, right: 16, top: 8, bottom: 24, containLabel: true },
-      tooltip: { ...tooltip, formatter: (p) => { const r = ordered[(p as { dataIndex: number }).dataIndex]; return `<b>${r.label}</b><br/>${Math.abs(r.z).toFixed(2)} standard deviations ${r.z > 0 ? 'above' : 'below'} the training average<br/>Pushed the score ${Math.abs(r.effect).toFixed(2)} (log-odds) towards ${r.effect > 0 ? 'AD' : 'healthy'}`; } },
-      xAxis: { type: 'value', axisLabel: axisText, splitLine: { lineStyle: { color: GRID } }, name: '← healthy · AD →', nameLocation: 'middle', nameGap: 20 },
-      yAxis: { type: 'category', data: ordered.map((r) => `${r.label} ${r.z > 0 ? '↑' : '↓'}`), axisLabel: axisText, axisTick: { show: false }, axisLine: { show: false } },
-      series: [{ type: 'bar', barWidth: '60%', data: ordered.map((r) => ({ value: +r.effect.toFixed(3), itemStyle: { color: r.effect > 0 ? RED : GREEN, borderRadius: 4 } })) }],
-    }} />
-  );
-}
 
 export function ScoreGauge({ score }: { score: number }) {
   return (

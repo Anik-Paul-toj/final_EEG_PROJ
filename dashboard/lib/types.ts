@@ -6,9 +6,11 @@ export interface ModelOutput {
   totalWindows: number;    // windows before rejection
   repairedChannels: string[];
   // filled by the model service; absent in demo results and older cases
+  model?: string;
   bandsByChannel?: Record<string, Record<string, number>>;
   thetaAlpha?: number; spectralEntropy?: number;
   drivers?: { feature: string; channel: string; effect: number; z: number }[];
+  rules?: { conditions: { feature: string; channel: string; level: 'low' | 'medium' | 'high' }[]; firing: number; score: number }[];
   features: { name: string; channels: string[]; direction: 'higher' | 'lower' }[];
 }
 

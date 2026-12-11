@@ -1,4 +1,4 @@
-"""Same cleaning and features as the Colab notebook (steps 5-7). Change both together."""
+"""Same cleaning and features as the Colab notebook (steps 5-7 and 16). Change both together."""
 import mne
 import numpy as np
 from mne.preprocessing import ICA
@@ -11,6 +11,9 @@ CH = ['Fp1', 'Fp2', 'F3', 'F4', 'C3', 'C4', 'P3', 'P4', 'O1', 'O2',
 ALIASES = {'T7': 'T3', 'T8': 'T4', 'P7': 'T5', 'P8': 'T6'}
 BANDS = dict(delta=(0.5, 4), theta=(4, 8), alpha=(8, 13), beta=(13, 30), gamma=(30, 45))
 NAMES = [f'{k}_{c}' for k in list(BANDS) + ['theta_alpha', 'spec_entropy', 'mobility', 'complexity'] for c in CH]
+PAIRS = np.triu_indices(len(CH), 1)
+CON_NAMES = [f'coh_{b}_{CH[i]}-{CH[j]}' for b in BANDS for i, j in zip(*PAIRS)]
+MODEL_NAMES = NAMES + CON_NAMES  # column order of model_features()
 
 
 class BadRecording(ValueError):
@@ -89,3 +92,23 @@ def features(x):
     mob = d1.std(-1) / (x.std(-1) + 1e-12)
     comp = (d2.std(-1) / (d1.std(-1) + 1e-12)) / (mob + 1e-12)
     return np.concatenate(bp + [tar, ent, mob, comp], axis=1)
+
+
+def coherence(x):
+    """Coherence of every channel pair per band, from 1 s segments (50% overlap) inside each window."""
+    i, j = PAIRS
+    win = np.hanning(250)
+    f = np.fft.rfftfreq(250, 1 / 250)[:46]
+    out = []
+    for k in range(0, len(x), 64):
+        seg = [x[k:k + 64, :, s:s + 250] for s in range(0, 751, 125)]
+        S = np.stack([np.fft.rfft((e - e.mean(-1, keepdims=True)) * win, axis=-1)[..., :46] for e in seg])
+        C = np.einsum('swcf,swdf->wcdf', S, S.conj(), optimize=True)
+        P = np.real(np.einsum('wccf->wcf', C))
+        coh = np.abs(C[:, i, j, :]) ** 2 / (P[:, i, :] * P[:, j, :] + 1e-20)
+        out.append(np.concatenate([coh[..., (f >= lo) & (f < hi)].mean(-1) for lo, hi in BANDS.values()], axis=1))
+    return np.concatenate(out).astype('float32')
+
+
+def model_features(x):
+    return np.hstack([features(x).astype('float32'), coherence(x)])

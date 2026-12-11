@@ -1,7 +1,7 @@
 'use client';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { Case, Status } from '../lib/types.ts';
-import { BandPower, Drivers, Histogram, ScoreGauge, Timeline, WindowMix } from './charts.tsx';
+import { BandPower, Histogram, ScoreGauge, Timeline, WindowMix } from './charts.tsx';
 
 const LABEL: Record<Status, string> = {
   LOW: 'Low · control-like pattern',
@@ -11,9 +11,9 @@ const LABEL: Record<Status, string> = {
 };
 
 const IMPRESSION: Record<Status, string> = {
-  LOW: 'Spectral and temporal features fall within the healthy-control range.',
+  LOW: 'The model’s average score is on the healthy-control side.',
   REVIEW: 'Mixed or borderline segment scores; model uncertainty is elevated.',
-  REFER: 'Consistent AD-like slowing/complexity shifts across clean segments.',
+  REFER: 'The average score across clean segments is on the AD-like side.',
   'RE-RECORD': 'Fewer than 30 artifact-free 4 s segments remained after cleaning.',
 };
 
@@ -26,6 +26,7 @@ const ELECTRODES: Record<string, [number, number]> = {
 const FEATURE: Record<string, string> = {
   delta: 'Delta power', theta: 'Theta power', alpha: 'Alpha power', beta: 'Beta power', gamma: 'Gamma power',
   theta_alpha: 'Theta/alpha ratio', spec_entropy: 'Spectral entropy', mobility: 'Hjorth mobility', complexity: 'Hjorth complexity',
+  coh_delta: 'Delta connectivity', coh_theta: 'Theta connectivity', coh_alpha: 'Alpha connectivity', coh_beta: 'Beta connectivity', coh_gamma: 'Gamma connectivity',
 };
 const BAND_HZ: Record<string, string> = { delta: '0.5–4', theta: '4–8', alpha: '8–13', beta: '13–30', gamma: '30–45' };
 
@@ -58,7 +59,7 @@ function ScalpMap({ c }: { c: Case }) {
   const values = band ? Object.values(band) : [];
   const min = Math.min(...values), max = Math.max(...values);
   const effects: Record<string, number> = {};
-  c.drivers?.forEach((d) => { effects[d.channel] = (effects[d.channel] ?? 0) + d.effect; });
+  c.drivers?.forEach((d) => d.channel.split('-').forEach((ch, _, all) => { effects[ch] = (effects[ch] ?? 0) + d.effect / all.length; }));
   const marked = new Set(c.features.flatMap((f) => f.channels));
 
   const colour = (name: string) => {
@@ -92,14 +93,14 @@ function ScalpMap({ c }: { c: Case }) {
         </svg>
         {hover && (() => {
           const [x, y] = ELECTRODES[hover];
-          const own = c.drivers?.filter((d) => d.channel === hover) ?? [];
+          const own = c.drivers?.filter((d) => d.channel.split('-').includes(hover)) ?? [];
           return (
             <div className="tip" style={{ top: `${((y + 20) / 208) * 100}%`, left: x > 100 ? 'auto' : 0, right: x > 100 ? 0 : 'auto' }}>
               <b>{hover}</b> · {where(hover)}
               {c.bandsByChannel && Object.entries(c.bandsByChannel).map(([b, by]) => (
                 <div key={b} className={b === view ? 'on' : ''}>{FEATURE[b]} ({BAND_HZ[b]} Hz): {(by[hover] * 100).toFixed(1)}%</div>
               ))}
-              {own.map((d) => <div key={d.feature}>{FEATURE[d.feature] ?? d.feature}: {Math.abs(d.z).toFixed(2)} SD {d.z > 0 ? 'above' : 'below'} average, pushed {Math.abs(d.effect).toFixed(2)} towards {d.effect > 0 ? 'AD' : 'healthy'}</div>)}
+              {own.map((d) => <div key={d.feature + d.channel}>{FEATURE[d.feature] ?? d.feature}{d.channel.includes('-') ? ` (${d.channel})` : ''}: {Math.abs(d.z).toFixed(2)} SD {d.z > 0 ? 'above' : 'below'} average, pushed {Math.abs(d.effect).toFixed(2)} towards {d.effect > 0 ? 'AD' : 'healthy'}</div>)}
               {!own.length && c.drivers && <div>Not among the top score drivers.</div>}
               {!c.bandsByChannel && <div>No measurements saved for this case.</div>}
               {c.repairedChannels.includes(hover) && <div>Noisy channel: rebuilt from its neighbours.</div>}
@@ -112,21 +113,77 @@ function ScalpMap({ c }: { c: Case }) {
   );
 }
 
+// plain-language wording of the model output, for clinicians
+type Rule = NonNullable<Case['rules']>[number];
+type Driver = NonNullable<Case['drivers']>[number];
+const AREA: Record<string, string> = { Fp: 'forehead', F: 'frontal', C: 'central', P: 'parietal', O: 'occipital', T: 'temporal' };
+const areaOf = (ch: string) => AREA[ch.startsWith('Fp') ? 'Fp' : ch[0]] ?? ch;
+const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] ?? '');
+const MEASURE: Record<string, string> = {
+  delta: 'Very slow (delta) activity', theta: 'Slow (theta) activity', alpha: 'Relaxed-wakefulness (alpha) rhythm',
+  beta: 'Fast (beta) activity', gamma: 'Very fast (gamma) activity', theta_alpha: 'Slowing (theta compared with alpha)',
+  spec_entropy: 'Mix of different wave speeds', mobility: 'Average signal speed', complexity: 'Signal irregularity',
+};
+
+function patternOf(r: Rule) {
+  const count = (level: string) => r.conditions.filter((x) => x.level === level).length;
+  const level = count('high') > r.conditions.length / 2 ? 'high' : count('low') > r.conditions.length / 2 ? 'low' : 'medium';
+  const areas = listed([...new Set(r.conditions.map((x) => areaOf(x.channel)))]);
+  const onlySlowing = r.conditions.every((x) => x.feature === 'theta_alpha');
+  const name = { high: 'Marked slowing', medium: 'Intermediate', low: 'Little slowing' }[level];
+  const meaning = {
+    high: 'Slow waves are strong compared with the normal resting rhythm. This is often seen in Alzheimer’s disease.',
+    medium: 'The balance of slow waves and resting rhythm is in between. This pattern does not point clearly either way.',
+    low: 'The normal resting rhythm is well preserved. This is typical of healthy recordings.',
+  }[level];
+  return { name: onlySlowing ? `${name} pattern` : 'Mixed pattern', meaning: onlySlowing ? meaning : 'Based on a mix of measurements.', areas };
+}
+
+function finding(d: Driver) {
+  const higher = d.z > 0 ? 'higher' : 'lower';
+  const [a, b] = d.channel.split('-');
+  if (b) {
+    const band = d.feature.replace('coh_', '');
+    return `Communication between ${where(a).toLowerCase()} (${a}) and ${where(b).toLowerCase()} (${b}) in the ${band} range was ${d.z > 0 ? 'stronger' : 'weaker'} than average`;
+  }
+  return `${MEASURE[d.feature] ?? d.feature} at ${where(a).toLowerCase()} (${a}) was ${higher} than average`;
+}
+
 function ModelDetails({ c }: { c: Case }) {
   const bands = c.bandsByChannel && Object.entries(c.bandsByChannel).map(([b, by]) => ({
     label: FEATURE[b].replace(' power', ''), value: Object.values(by).reduce((a, x) => a + x, 0) / Object.values(by).length,
   }));
   return (
     <>
+      {c.rules && (() => {
+        const ranked = c.rules.map((r) => ({ ...patternOf(r), share: r.firing })).sort((a, b) => b.share - a.share);
+        return (
+          <div className="card">
+            <h2><Icon name="layers" /> Brain-wave pattern</h2>
+            <p>This recording most resembles the <b>{ranked[0].name.toLowerCase()}</b> ({(ranked[0].share * 100).toFixed(0)}% match).</p>
+            {ranked.filter((r) => r.share >= 0.05).map((r) => (
+              <p key={r.name + r.share}>
+                <b>{r.name}: {(r.share * 100).toFixed(0)}%</b><br />
+                <span className="muted">{r.meaning}</span>
+              </p>
+            ))}
+            <p className="muted">Patterns under 5% are not shown. Judged over {ranked[0].areas} areas. The pattern is one part of the assessment. The overall score also uses other measurements, so read both together. This is not a diagnosis.</p>
+          </div>
+        );
+      })()}
       <div className="card">
-        <h2><Icon name="layers" /> What moved the score</h2>
+        <h2><Icon name="layers" /> Main findings behind the score</h2>
         {c.drivers?.length ? (
           <>
-            <Drivers rows={c.drivers.map((d) => ({ label: `${FEATURE[d.feature] ?? d.feature} · ${d.channel}`, effect: d.effect, z: d.z }))} />
-            <p className="muted">↑ / ↓: above or below the training average. Shows how this model decided, not a cause.</p>
+            <ul>
+              {c.drivers.slice(0, 5).map((d) => (
+                <li key={d.feature + d.channel}>{finding(d)}. <b>{d.effect > 0 ? 'Points towards Alzheimer’s.' : 'Points towards healthy.'}</b></li>
+              ))}
+            </ul>
+            <p className="muted">The five strongest influences, compared with the average of the study group. They show what the software relied on, not the cause of any condition.</p>
           </>
         ) : c.features.length ? <ul>{c.features.map((f) => <li key={f.name}>{f.name} {f.direction} than controls ({f.channels.join(', ')})</li>)}</ul>
-          : <p className="muted">Not available for this case. Upload it again with the updated model service.</p>}
+          : <p className="muted">{c.status === 'RE-RECORD' ? 'Not enough clean signal to analyse. Record the EEG again.' : 'Not available for this case. Upload it again with the updated model service.'}</p>}
       </div>
       <div className="card">
         <h2><Icon name="pulse" /> Brain wave power</h2>
@@ -163,6 +220,8 @@ function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
               <div className="status-title">{LABEL[c.status]}</div>
               <div className="impression">{IMPRESSION[c.status]}</div>
               <div className="muted">{c.caseId}{c.demo && ' · DEMO'} · {c.fileName} · {new Date(c.createdAt).toLocaleString()}</div>
+              {!c.demo && <div className="muted">Model: {c.model ?? 'not recorded'}</div>}
+              <div className="muted">Research demo, not a diagnosis. The score limits 0.35 and 0.65 are not validated.</div>
             </div>
           </div>
           <div className="review-box">
@@ -540,8 +599,8 @@ export default function Page() {
               <div className="card">
                 <h2><Icon name="layers" /> Active Screening Pipeline</h2>
                 <p><b>Preprocessing:</b> 0.5–45 Hz bandpass, 250 Hz resample, bad-channel interpolation, average reference, Infomax ICA + ICLabel artifact removal, 4 s epochs (50% overlap, &lt;150 µV).</p>
-                <p><b>Features:</b> 171 spectral &amp; temporal biomarkers across 19 standard 10–20 channels (Welch band powers, log theta/alpha, spectral entropy, Hjorth mobility &amp; complexity).</p>
-                <p><b>Serving Model:</b> Logistic Regression baseline (`85.6%` 10-fold CV accuracy, `0.911` AUC). Fuzzy Deep Learning (`FuzzyHead`) evaluated in Colab (`81.0%` accuracy, `0.080` ECE).</p>
+                <p><b>Features:</b> 1026 per window from 19 standard 10–20 channels: 171 power and shape measures, plus 855 connectivity measures (coherence of every channel pair in 5 bands).</p>
+                <p><b>Serving Model:</b> Takagi-Sugeno fuzzy model with 3 rules on power and connectivity (`88.2%` accuracy, `0.946` AUC; 10-fold by subject, 3 seeds, 65 subjects). Non-fuzzy models on the same test scored `88.7%` and `89.2%`; the differences are not significant.</p>
               </div>
             ) : current ? (
               <Report c={current} onAck={(name) => acknowledge(current.id, name)} />
