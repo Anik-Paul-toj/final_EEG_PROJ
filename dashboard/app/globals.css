@@ -197,12 +197,11 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .kpi-label { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 500; white-space: nowrap; }
 .kpi-val { font-size: 22px; font-weight: 750; color: var(--ink); letter-spacing: -0.02em; }
 .stat-tip {
-  display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 240px;
+  position: fixed; z-index: 100; max-width: 260px;
   background: #fff; color: var(--ink); border: 1px solid var(--line);
-  box-shadow: 0 6px 18px rgba(15, 23, 42, .12); border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, .14); border-radius: 8px;
   padding: 9px 11px; font-size: 12px; line-height: 1.4; font-weight: 400; pointer-events: none;
 }
-.kpi:hover .stat-tip, .kpi:focus-visible .stat-tip { display: block; }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #8a929b; }
 .dot.LOW { background: #2f8544; } .dot.REVIEW { background: #c58214; } .dot.REFER { background: #c9342a; }

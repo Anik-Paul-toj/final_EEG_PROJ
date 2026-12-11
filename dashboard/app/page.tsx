@@ -144,6 +144,7 @@ function ModelDetails({ c }: { c: Case }) {
 const review = (c: Case) => (c.status === 'LOW' ? 'Not required' : c.acknowledgedAt ? `Acknowledged by ${c.acknowledgedBy ?? 'unknown'}` : 'Waiting for review');
 
 function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
+  const [kpiTip, setKpiTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const unusable = c.status === 'RE-RECORD';
   const stats = [
     ['AD score', unusable ? '—' : c.score.toFixed(2), 'Mean probability across clean 4 s segments (0 = control-like, 1 = AD-like).'],
@@ -176,12 +177,27 @@ function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
           </div>
         </div>
         {stats.map(([k, v, help]) => (
-          <div key={k} className="kpi" tabIndex={0}>
+          <div
+            key={k}
+            className="kpi"
+            tabIndex={0}
+            onMouseMove={(e) => setKpiTip({ text: help, x: Math.min(e.clientX + 14, window.innerWidth - 275), y: e.clientY + 14 })}
+            onMouseLeave={() => setKpiTip(null)}
+            onFocus={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setKpiTip({ text: help, x: Math.min(r.left, window.innerWidth - 275), y: r.bottom + 8 });
+            }}
+            onBlur={() => setKpiTip(null)}
+          >
             <div className="kpi-label">{k} ⓘ</div>
             <div className="kpi-val">{v}</div>
-            <div className="stat-tip" role="tooltip">{help}</div>
           </div>
         ))}
+        {kpiTip && (
+          <div className="stat-tip" role="tooltip" style={{ left: kpiTip.x, top: kpiTip.y }}>
+            {kpiTip.text}
+          </div>
+        )}
       </div>
 
       <div className="overview">
