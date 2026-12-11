@@ -4,18 +4,20 @@ import type { Case, Status } from '../lib/types.ts';
 import { BandPower, Histogram, ScoreGauge, Timeline, WindowMix } from './charts.tsx';
 
 const LABEL: Record<Status, string> = {
-  LOW: 'Low · control-like pattern',
-  REVIEW: 'Needs review · uncertain pattern',
-  REFER: 'Refer to specialist · AD-like pattern',
-  'RE-RECORD': 'Re-record · insufficient clean signal',
+  LOW: 'Low concern · pattern looks healthy',
+  REVIEW: 'Please review · result is uncertain',
+  REFER: 'Consider specialist referral · Alzheimer’s-like pattern',
+  'RE-RECORD': 'Please record again · signal too noisy',
 };
 
 const IMPRESSION: Record<Status, string> = {
-  LOW: 'The model’s average score is on the healthy-control side.',
-  REVIEW: 'Mixed or borderline segment scores; model uncertainty is elevated.',
-  REFER: 'The average score across clean segments is on the AD-like side.',
-  'RE-RECORD': 'Fewer than 30 artifact-free 4 s segments remained after cleaning.',
+  LOW: 'Most of this recording resembles EEG from people without Alzheimer’s disease.',
+  REVIEW: 'The recording does not point clearly either way. Please use your clinical judgement.',
+  REFER: 'Much of this recording resembles EEG from people with Alzheimer’s disease.',
+  'RE-RECORD': 'There was not enough clear signal to give a result.',
 };
+
+const SHORT: Record<Status, string> = { LOW: 'Low concern', REVIEW: 'Please review', REFER: 'Refer', 'RE-RECORD': 'Record again' };
 
 const ELECTRODES: Record<string, [number, number]> = {
   Fp1:[80,28], Fp2:[120,28], F7:[42,60], F3:[70,64], Fz:[100,62], F4:[130,64], F8:[158,60],
@@ -71,7 +73,7 @@ function ScalpMap({ c }: { c: Case }) {
     <>
       {c.bandsByChannel && (
         <select value={view} onChange={(e) => setView(e.target.value)} aria-label="Map view">
-          <option value="drivers">What moved the score</option>
+          <option value="drivers">Sensors that influenced the result</option>
           {Object.keys(BAND_HZ).map((b) => <option key={b} value={b}>{FEATURE[b]} ({BAND_HZ[b]} Hz)</option>)}
         </select>
       )}
@@ -100,15 +102,15 @@ function ScalpMap({ c }: { c: Case }) {
               {c.bandsByChannel && Object.entries(c.bandsByChannel).map(([b, by]) => (
                 <div key={b} className={b === view ? 'on' : ''}>{FEATURE[b]} ({BAND_HZ[b]} Hz): {(by[hover] * 100).toFixed(1)}%</div>
               ))}
-              {own.map((d) => <div key={d.feature + d.channel}>{FEATURE[d.feature] ?? d.feature}{d.channel.includes('-') ? ` (${d.channel})` : ''}: {Math.abs(d.z).toFixed(2)} SD {d.z > 0 ? 'above' : 'below'} average, pushed {Math.abs(d.effect).toFixed(2)} towards {d.effect > 0 ? 'AD' : 'healthy'}</div>)}
-              {!own.length && c.drivers && <div>Not among the top score drivers.</div>}
+              {own.map((d) => <div key={d.feature + d.channel}>{finding(d)}: points towards {d.effect > 0 ? 'Alzheimer’s' : 'healthy'}.</div>)}
+              {!own.length && c.drivers && <div>Did not strongly influence the result.</div>}
               {!c.bandsByChannel && <div>No measurements saved for this case.</div>}
-              {c.repairedChannels.includes(hover) && <div>Noisy channel: rebuilt from its neighbours.</div>}
+              {c.repairedChannels.includes(hover) && <div>Poor signal here: estimated from neighbouring sensors.</div>}
             </div>
           );
         })()}
       </div>
-      <p className="muted">{band ? 'Darker = more power at that electrode.' : 'Orange: pushed towards AD. Green: pushed towards healthy.'} Dashed ring: repaired. Hover an electrode for details.</p>
+      <p className="muted">{band ? 'Darker = more power at that electrode.' : 'Orange: pushed the result towards Alzheimer’s. Green: towards healthy. White: little influence.'} Dashed ring: corrected sensor. Point at a sensor for details.</p>
     </>
   );
 }
@@ -136,7 +138,7 @@ function patternOf(r: Rule) {
     medium: 'The balance of slow waves and resting rhythm is in between. This pattern does not point clearly either way.',
     low: 'The normal resting rhythm is well preserved. This is typical of healthy recordings.',
   }[level];
-  return { name: onlySlowing ? `${name} pattern` : 'Mixed pattern', meaning: onlySlowing ? meaning : 'Based on a mix of measurements.', areas };
+  return { name: onlySlowing ? `${name} pattern` : 'Mixed pattern', meaning: onlySlowing ? meaning : 'Based on several features of the recording.', areas };
 }
 
 function finding(d: Driver) {
@@ -167,7 +169,7 @@ function ModelDetails({ c }: { c: Case }) {
                 <span className="muted">{r.meaning}</span>
               </p>
             ))}
-            <p className="muted">Patterns under 5% are not shown. Judged over {ranked[0].areas} areas. The pattern is one part of the assessment. The overall score also uses other measurements, so read both together. This is not a diagnosis.</p>
+            <p className="muted">Looked at over the {ranked[0].areas} areas. The overall result also considers other features of the recording, so read both together.</p>
           </div>
         );
       })()}
@@ -180,17 +182,16 @@ function ModelDetails({ c }: { c: Case }) {
                 <li key={d.feature + d.channel}>{finding(d)}. <b>{d.effect > 0 ? 'Points towards Alzheimer’s.' : 'Points towards healthy.'}</b></li>
               ))}
             </ul>
-            <p className="muted">The five strongest influences, compared with the average of the study group. They show what the software relied on, not the cause of any condition.</p>
+            <p className="muted">The five features that influenced this result most, compared with a typical recording. They are not proof of a cause.</p>
           </>
         ) : c.features.length ? <ul>{c.features.map((f) => <li key={f.name}>{f.name} {f.direction} than controls ({f.channels.join(', ')})</li>)}</ul>
-          : <p className="muted">{c.status === 'RE-RECORD' ? 'Not enough clean signal to analyse. Record the EEG again.' : 'Not available for this case. Upload it again with the updated model service.'}</p>}
+          : <p className="muted">{c.status === 'RE-RECORD' ? 'Not enough clean signal to analyse. Record the EEG again.' : 'Not available for this older case. Upload the recording again to see it.'}</p>}
       </div>
       <div className="card">
-        <h2><Icon name="pulse" /> Brain wave power</h2>
+        <h2><Icon name="pulse" /> Brain wave mix</h2><p className="what">How much of the signal is slow (delta, theta) or faster (alpha, beta, gamma) waves, averaged over the head.</p>
         {bands ? (
           <>
             <BandPower rows={bands} />
-            <p className="muted">Theta/alpha (log): <b>{c.thetaAlpha?.toFixed(2)}</b> · Spectral entropy: <b>{c.spectralEntropy?.toFixed(2)}</b></p>
           </>
         ) : <p className="muted">Not available for this case.</p>}
       </div>
@@ -204,10 +205,10 @@ function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
   const [kpiTip, setKpiTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const unusable = c.status === 'RE-RECORD';
   const stats = [
-    ['AD score', unusable ? '—' : c.score.toFixed(2), 'Mean probability across clean 4 s segments (0 = control-like, 1 = AD-like).'],
-    ['Agreement', unusable ? '—' : `${Math.round(c.agreement * 100)}%`, 'Share of clean segments agreeing with the overall side of 0.50 (higher = lower uncertainty).'],
-    ['Clean windows', `${c.windowProbs.length}/${c.totalWindows}`, '4-second epochs retained after artifact rejection (>150 µV dropped).'],
-    ['Repaired', String(c.repairedChannels.length), c.repairedChannels.length ? `Interpolated channels: ${c.repairedChannels.join(', ')}` : 'All 19 channels passed quality check.'],
+    ['Alzheimer’s score', unusable ? '—' : c.score.toFixed(2), '0 means healthy-like, 1 means Alzheimer’s-like. It is not the chance of having the disease.'],
+    ['Consistency', unusable ? '—' : `${Math.round(c.agreement * 100)}%`, 'How much of the recording agrees with the overall result. Higher is more reliable.'],
+    ['Usable recording', `${c.windowProbs.length}/${c.totalWindows}`, 'Number of 4-second parts clear enough to read. Parts with movement or noise are left out.'],
+    ['Sensors corrected', String(c.repairedChannels.length), c.repairedChannels.length ? `Poor signal, estimated from neighbouring sensors: ${c.repairedChannels.join(', ')}` : 'All 19 sensors recorded well.'],
   ];
   const badgeIcon = c.status === 'LOW' ? '✓' : c.status === 'REFER' ? '!' : c.status === 'REVIEW' ? '?' : '↺';
   return (
@@ -220,8 +221,7 @@ function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
               <div className="status-title">{LABEL[c.status]}</div>
               <div className="impression">{IMPRESSION[c.status]}</div>
               <div className="muted">{c.caseId}{c.demo && ' · DEMO'} · {c.fileName} · {new Date(c.createdAt).toLocaleString()}</div>
-              {!c.demo && <div className="muted">Model: {c.model ?? 'not recorded'}</div>}
-              <div className="muted">Research demo, not a diagnosis. The score limits 0.35 and 0.65 are not validated.</div>
+              <div className="muted">Screening aid only, not a diagnosis. This is a research version that has not been clinically validated.</div>
             </div>
           </div>
           <div className="review-box">
@@ -260,15 +260,15 @@ function Report({ c, onAck }: { c: Case; onAck: (name: string) => void }) {
       </div>
 
       <div className="overview">
-        {!unusable && <div className="card"><h2><Icon name="gauge" /> Score</h2><ScoreGauge score={c.score} /></div>}
-        {!unusable && <div className="card"><h2><Icon name="bars" /> Spread of window scores</h2><Histogram probs={c.windowProbs} /></div>}
-        <div className="card"><h2><Icon name="pie" /> Windows by score</h2><WindowMix probs={c.windowProbs} /></div>
+        {!unusable && <div className="card"><h2><Icon name="gauge" /> Overall result</h2><p className="what">How Alzheimer’s-like this EEG looks, from 0 (healthy-like) to 1 (Alzheimer’s-like). It is not the chance of having the disease.</p><ScoreGauge score={c.score} /></div>}
+        {!unusable && <div className="card"><h2><Icon name="bars" /> How consistent is it?</h2><p className="what">The EEG is cut into 4-second parts, each scored separately. Bars bunched at one end mean the parts agree.</p><Histogram probs={c.windowProbs} /></div>}
+        {!unusable && <div className="card"><h2><Icon name="pie" /> Share of the recording</h2><p className="what">How many of the 4-second parts looked Alzheimer’s-like, unsure or healthy-like.</p><WindowMix probs={c.windowProbs} /></div>}
       </div>
 
-      <div className="card"><h2><Icon name="pulse" /> Score over time</h2><Timeline probs={c.windowProbs} /></div>
+      <div className="card"><h2><Icon name="pulse" /> Result through the recording</h2><p className="what">The score of each 4-second part from start to end. The dark line shows the general trend.</p><Timeline probs={c.windowProbs} /></div>
 
       <div className="details">
-        <div className="card"><h2><Icon name="head" /> Electrode map</h2><ScalpMap key={c.id} c={c} /></div>
+        <div className="card"><h2><Icon name="head" /> Which parts of the head mattered</h2><p className="what">A view of the head from above, nose at the top. Each circle is one EEG sensor.</p><ScalpMap key={c.id} c={c} /></div>
         <ModelDetails c={c} />
       </div>
     </>
@@ -355,10 +355,29 @@ export default function Page() {
   const [cases, setCases] = useState<Case[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | Status>('ALL');
-  const [tab, setTab] = useState<'dashboard' | 'upload' | 'cases' | 'models'>('dashboard');
+  const [tab, setTab] = useState<'dashboard' | 'upload' | 'cases'>('dashboard');
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const filteredCases = statusFilter === 'ALL' ? cases : cases.filter((c) => c.status === statusFilter);
   const current = filteredCases.find((c) => c.id === selected) ?? filteredCases[0] ?? null;
+
+  // move between saved cases with the arrow keys or a sideways swipe
+  const step = (by: number) => {
+    const next = filteredCases[filteredCases.findIndex((c) => c.id === current?.id) + by];
+    if (!next) return;
+    setSelected(next.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const swipe = useRef<[number, number] | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const busy = e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable]');
+      if (busy || e.altKey || e.ctrlKey || e.metaKey || tab !== 'dashboard') return;
+      if (e.key === 'ArrowRight') step(1);
+      if (e.key === 'ArrowLeft') step(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [demo, setDemo] = useState<boolean | null>(null);
@@ -419,36 +438,36 @@ export default function Page() {
           <Icon name="brain" />
           <div>
             <div className="brand-title">Alzheimer’s EEG Screening</div>
-            <div className="brand-sub">Uncertainty-Aware Decision Support</div>
+            <div className="brand-sub">Decision support for clinicians</div>
           </div>
         </div>
         <nav className="nav">
           <button className={tab === 'dashboard' ? 'active' : ''} onClick={() => setTab('dashboard')}><Icon name="gauge" /> Dashboard</button>
           <button className={tab === 'upload' ? 'active' : ''} onClick={() => setTab('upload')}><Icon name="pulse" /> New Recording</button>
           <button className={tab === 'cases' ? 'active' : ''} onClick={() => setTab('cases')}><Icon name="clock" /> Cases ({cases.length})</button>
-          <button className={tab === 'models' ? 'active' : ''} onClick={() => setTab('models')}><Icon name="layers" /> Models</button>
         </nav>
-        <div className="rail-foot">v1.0.0 · {demo === false ? 'Live ML' : 'Demo'}</div>
+        <div className="rail-foot">{demo ? 'Demo mode: results are made up' : 'For research use'}</div>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
           <div>
             <h1>Alzheimer’s EEG Screening</h1>
-            <div className="topbar-sub">Uncertainty-Aware Decision Support</div>
+            <div className="topbar-sub">Decision support for clinicians</div>
           </div>
           <div className="topbar-actions">
+            {filteredCases.length > 1 && tab === 'dashboard' && <span className="key-hint">← → or swipe to change case</span>}
             <div className="topbar-filter">
               <select
                 aria-label="Filter by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'ALL' | Status)}
               >
-                <option value="ALL">All statuses ({cases.length})</option>
-                <option value="LOW">LOW</option>
-                <option value="REVIEW">REVIEW</option>
-                <option value="REFER">REFER</option>
-                <option value="RE-RECORD">RE-RECORD</option>
+                <option value="ALL">All results ({cases.length})</option>
+                <option value="LOW">{SHORT['LOW']}</option>
+                <option value="REVIEW">{SHORT['REVIEW']}</option>
+                <option value="REFER">{SHORT['REFER']}</option>
+                <option value="RE-RECORD">{SHORT['RE-RECORD']}</option>
               </select>
               <select
                 aria-label="Select case"
@@ -458,17 +477,25 @@ export default function Page() {
               >
                 {filteredCases.length ? filteredCases.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.caseId} · {c.status} · {new Date(c.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    {c.caseId} · {SHORT[c.status]} · {new Date(c.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   </option>
                 )) : <option value="">No matching cases</option>}
               </select>
             </div>
-            <button className="icon-btn" title="Model API Docs" onClick={() => window.open('http://127.0.0.1:8000/docs', '_blank')}>?</button>
           </div>
         </header>
 
         <div className="content">
-          <div className="stack">
+          <div
+            className="stack"
+            onTouchStart={(e) => { swipe.current = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }}
+            onTouchEnd={(e) => {
+              if (!swipe.current || tab !== 'dashboard') return;
+              const dx = e.changedTouches[0].clientX - swipe.current[0], dy = e.changedTouches[0].clientY - swipe.current[1];
+              if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+              swipe.current = null;
+            }}
+          >
             {tab === 'upload' ? (
               <form className={preview ? 'upload-split' : ''} onSubmit={submit}>
                 <div className={`card${preview ? '' : ' upload-card-full'}`}>
@@ -589,21 +616,14 @@ export default function Page() {
                       <i className={`dot ${c.status}`} />
                       <span><b>{c.caseId}</b><small>{c.fileName} · {new Date(c.createdAt).toLocaleString()}</small></span>
                       <span className="tag">
-                        {c.status === 'LOW' ? <span className="pill-low">LOW</span> : <>{c.status}<small>{c.acknowledgedAt ? 'Reviewed' : 'Pending'}</small></>}
+                        {c.status === 'LOW' ? <span className="pill-low">{SHORT.LOW}</span> : <>{SHORT[c.status]}<small>{c.acknowledgedAt ? 'Reviewed' : 'Pending'}</small></>}
                       </span>
                     </button>
                   )) : <p className="muted">Nothing yet.</p>}
                 </div>
               </div>
-            ) : tab === 'models' ? (
-              <div className="card">
-                <h2><Icon name="layers" /> Active Screening Pipeline</h2>
-                <p><b>Preprocessing:</b> 0.5–45 Hz bandpass, 250 Hz resample, bad-channel interpolation, average reference, Infomax ICA + ICLabel artifact removal, 4 s epochs (50% overlap, &lt;150 µV).</p>
-                <p><b>Features:</b> 1026 per window from 19 standard 10–20 channels: 171 power and shape measures, plus 855 connectivity measures (coherence of every channel pair in 5 bands).</p>
-                <p><b>Serving Model:</b> Takagi-Sugeno fuzzy model with 3 rules on power and connectivity (`88.2%` accuracy, `0.946` AUC; 10-fold by subject, 3 seeds, 65 subjects). Non-fuzzy models on the same test scored `88.7%` and `89.2%`; the differences are not significant.</p>
-              </div>
             ) : current ? (
-              <Report c={current} onAck={(name) => acknowledge(current.id, name)} />
+              <Report key={current.id} c={current} onAck={(name) => acknowledge(current.id, name)} />
             ) : (
               <div className="card muted">Upload a recording to see its report.</div>
             )}

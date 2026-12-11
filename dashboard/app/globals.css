@@ -232,3 +232,69 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
   .content { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; }
 }
+
+/* Design pass: calmer, report-like look; motion and gestures */
+:root { --bg: #f5f4f0; --ink: #1c2127; --muted: #66707a; --line: #dedbd3; --accent: #11586a; --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Cambria, Georgia, serif; }
+html { scroll-behavior: smooth; }
+body { font-size: 13.5px; line-height: 1.55; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+h1, h2, .status-title, .brand-title, .kpi-val { font-family: var(--serif); letter-spacing: 0; }
+h1 { font-size: 21px; }
+h2 { font-size: 16px; font-weight: 600; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+h2 svg { display: none; }
+.rail { background: #16252e; }
+.nav button { border-radius: 8px; transition: background .2s, color .2s, padding-left .2s; }
+.nav button:hover { padding-left: 15px; }
+.nav button.active { background: rgba(255,255,255,.12); box-shadow: inset 3px 0 0 #7fc4cf; }
+.card, .kpi, .banner { border-radius: 12px; box-shadow: none; }
+.card { padding: 16px 18px; transition: border-color .2s, box-shadow .2s; }
+.card:hover { border-color: #c3beb2; box-shadow: 0 8px 24px -18px rgba(28, 33, 39, .45); }
+.status-badge { display: none; }
+.status-title { font-size: 19px; line-height: 1.3; }
+.kpi { align-items: flex-start; text-align: left; padding: 12px 14px; transition: border-color .2s, translate .2s; }
+.kpi:hover { translate: 0 -2px; border-color: #c3beb2; }
+.kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.kpi-val { font-size: 28px; font-weight: 600; }
+button { transition: background .2s, scale .12s; }
+button:active:not(:disabled) { scale: .97; }
+.history-list { scroll-behavior: smooth; overscroll-behavior: contain; }
+.stack { touch-action: pan-y pinch-zoom; }
+.scalp circle { transition: fill .35s, stroke-width .15s; }
+.tip, .stat-tip { animation: fade .15s ease-out; }
+.key-hint { font-size: 11.5px; color: var(--muted); }
+@media (max-width: 860px) { .key-hint { display: none; } }
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* "backwards" leaves no transform or stacking context behind once finished */
+  .summary-row > * { animation: rise .45s cubic-bezier(.2, .7, .2, 1) backwards; }
+  .summary-row > :nth-child(2) { animation-delay: .05s; } .summary-row > :nth-child(3) { animation-delay: .1s; }
+  .summary-row > :nth-child(4) { animation-delay: .15s; } .summary-row > :nth-child(5) { animation-delay: .2s; }
+  .stack > .card, .overview > .card, .details > .card { animation: rise .5s cubic-bezier(.2, .7, .2, 1) backwards; }
+  @supports (animation-timeline: view()) {
+    .stack > .card, .details > .card { animation: rise linear backwards; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { html, .history-list { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+
+/* Compact summary: result across the top, four numbers in one slim strip */
+.summary-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 0; }
+.summary-row > .banner { grid-column: 1 / -1; padding: 11px 16px; }
+.summary-row > .kpi { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 10px; padding: 7px 14px; border-radius: 0; border-width: 1px 0 1px 1px; }
+.summary-row > .banner + .kpi { border-radius: 12px 0 0 12px; }
+.summary-row > .kpi:nth-of-type(5) { border-radius: 0 12px 12px 0; border-right-width: 1px; }
+.summary-row > .kpi:hover { translate: none; background: #fbfaf7; }
+.summary-row .kpi-val { font-size: 19px; }
+.banner .status-title { font-size: 17px; }
+.banner .muted { display: inline; margin-right: 14px; font-size: 11.5px; }
+@media (max-width: 860px) {
+  .summary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .summary-row > .kpi { border-width: 1px; border-radius: 12px; }
+}
+
+.summary-row > .kpi { justify-content: center; align-items: center; }
+.what { margin: -4px 0 10px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+/* longer labels: let them wrap instead of spilling over on narrower windows */
+.summary-row > .kpi { flex-wrap: wrap; row-gap: 0; min-width: 0; }
+.summary-row .kpi-label { white-space: normal; text-align: center; }
