@@ -1,0 +1,42 @@
+import joblib
+import mne
+import numpy as np
+from fastapi.testclient import TestClient
+from sklearn.dummy import DummyClassifier
+
+import app as service
+import pipeline
+
+
+def edf(path, channels, seconds=90):
+    rng = np.random.default_rng(0)
+    data = rng.standard_normal((len(channels), 250 * seconds)) * 10e-6
+    mne.export.export_raw(path, mne.io.RawArray(data, mne.create_info(channels, 250, 'eeg')), overwrite=True)
+    return path
+
+
+def post(path):
+    with open(path, 'rb') as f:
+        return TestClient(service.app).post('/predict', files={'file': (path.name, f)})
+
+
+def use_model(monkeypatch, path):
+    monkeypatch.setattr(service, 'MODEL_PATH', path)
+    monkeypatch.setattr(service, '_bundle', None)
+
+
+def test_no_model_gives_503(tmp_path, monkeypatch):
+    use_model(monkeypatch, tmp_path / 'missing.joblib')
+    assert post(edf(tmp_path / 'a.edf', pipeline.CH)).status_code == 503
+
+
+def test_full_path_with_placeholder_model(tmp_path, monkeypatch):
+    # DummyClassifier is only a test stand-in, never saved into the project
+    dummy = DummyClassifier(strategy='prior').fit(np.zeros((4, len(pipeline.NAMES))), [0, 1, 1, 1])
+    joblib.dump({'model': dummy, 'names': pipeline.NAMES}, tmp_path / 'm.joblib')
+    use_model(monkeypatch, tmp_path / 'm.joblib')
+    body = post(edf(tmp_path / 'a.edf', pipeline.CH)).json()
+    assert body['totalWindows'] == 44
+    assert body['windowProbs'] and set(body['windowProbs']) == {0.75}
+    missing = post(edf(tmp_path / 'b.edf', pipeline.CH[:-1]))
+    assert missing.status_code == 422 and 'Pz' in missing.json()['detail']

@@ -1,0 +1,4 @@
+{ "version": "0.0.1", "configurations": [
+  { "name": "dashboard", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "dashboard", "run", "dev"], "port": 3000 },
+  { "name": "model-service", "runtimeExecutable": "ml_service/.venv/Scripts/python.exe", "runtimeArgs": ["-m", "uvicorn", "app:app", "--app-dir", "ml_service", "--host", "127.0.0.1", "--port", "8000"], "port": 8000 }
+] }
